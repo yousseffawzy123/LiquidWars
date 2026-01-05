@@ -3,36 +3,41 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
-import java.util.Random; 
+import java.util.Random;
 
 public class GameMap {
     private int width;
     private int height;
-    private boolean[][] obstacles; 
-    private int[][] distances; 
-    
-    
+    private boolean[][] obstacles;
+    private int[][] distances;
+    private Particle[][] particleGrid;
     private List<Particle> particles = new ArrayList<>();
 
     private int targetX;
     private int targetY;
 
-    
     public GameMap(int width, int height) {
         this.width = width;
         this.height = height;
         this.obstacles = new boolean[width][height];
         this.distances = new int[width][height];
-        
-        generateRandomMap(); 
-        
+        this.particleGrid = new Particle[width][height];
+
+        generateRandomMap();
+
         this.targetX = width / 2;
         this.targetY = height / 2;
-        
-        updateGradient(); 
-        
-        
-        spawnParticles(500); 
+
+        while (isObstacle(targetX, targetY)) {
+            targetX++;
+            if (targetX >= width - 1) {
+                targetX = 1;
+                targetY = (targetY + 1) % (height - 1);
+            }
+        }
+
+        updateGradient();
+        spawnParticles(500);
     }
 
     private void generateRandomMap() {
@@ -42,7 +47,7 @@ public class GameMap {
                 if (x == 0 || x == width - 1 || y == 0 || y == height - 1) {
                     obstacles[x][y] = true;
                 } else {
-                    obstacles[x][y] = rand.nextDouble() < 0.1; 
+                    obstacles[x][y] = rand.nextDouble() < 0.1;
                 }
             }
         }
@@ -55,9 +60,11 @@ public class GameMap {
             do {
                 px = rand.nextInt(width);
                 py = rand.nextInt(height);
-            } while (isObstacle(px, py));
-            
-            particles.add(new Particle(px, py, Color.GREEN));
+            } while (isObstacle(px, py) || particleGrid[px][py] != null);
+
+            Particle p = new Particle(px, py, Color.GREEN);
+            particles.add(p);
+            particleGrid[px][py] = p;
         }
     }
 
@@ -65,6 +72,17 @@ public class GameMap {
         for (Particle p : particles) {
             p.move(this);
         }
+    }
+
+    public boolean isFree(int x, int y) {
+        if (!isValid(x, y)) return false;
+        if (obstacles[x][y]) return false;
+        return particleGrid[x][y] == null;
+    }
+
+    public void moveParticleOnGrid(Particle p, int oldX, int oldY, int newX, int newY) {
+        particleGrid[oldX][oldY] = null;
+        particleGrid[newX][newY] = p;
     }
 
     public void updateGradient() {
@@ -110,7 +128,7 @@ public class GameMap {
         if (isValid(x, y) && !obstacles[x][y]) {
             this.targetX = x;
             this.targetY = y;
-            updateGradient(); 
+            updateGradient();
         }
     }
 
@@ -120,7 +138,7 @@ public class GameMap {
     public int getTargetY() { return targetY; }
     public int getDistance(int x, int y) { return distances[x][y]; }
     public List<Particle> getParticles() { return particles; }
-    
+
     public boolean isObstacle(int x, int y) {
         if (!isValid(x, y)) return true;
         return obstacles[x][y];
