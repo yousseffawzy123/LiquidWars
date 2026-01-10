@@ -4,63 +4,167 @@ import java.awt.event.MouseMotionAdapter;
 import javax.swing.*;
 
 public class MapPanel extends JPanel {
-    private GameMap map;
-    private int pixelSize = 4; 
+    private IGameModel map;
+    private int pixelSize = 4;
+    private Timer gameTimer;
+    private boolean isGameOver = false;
+    private String endMessage = "";
+    private Color messageColor = Color.WHITE;
 
-    public MapPanel(GameMap map) {
-        this.map = map;
-        Timer timer = new Timer(16, e -> {
-            map.updateParticles(); 
-            repaint();
+   public MapPanel(IGameModel map) {
+    this.map = map;
+    int barHeight = 40; 
+    int totalWidth = map.getWidth() * pixelSize;
+    int totalHeight = (map.getHeight() * pixelSize) + barHeight;
+    
+    this.setPreferredSize(new Dimension(totalWidth, totalHeight));
+
+        this.gameTimer = new Timer(16, e -> {
+            if (!isGameOver) {
+                map.moveBlueAI();
+                map.updateAllGradients();
+                map.updateParticles();
+                repaint();
+            }
         });
-        timer.start();
-
+        gameTimer.start();
         this.setPreferredSize(new Dimension(map.getWidth() * pixelSize, map.getHeight() * pixelSize));
         this.setBackground(Color.WHITE);
         this.addMouseMotionListener(new MouseMotionAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
-                int xGrille = e.getX() / pixelSize;
-                int yGrille = e.getY() / pixelSize;
-
-           
-                map.moveTarget(xGrille, yGrille);
-
-                repaint();
+                if (!isGameOver) {
+                    map.moveTarget(e.getX() / pixelSize, e.getY() / pixelSize);
+                }
             }
         });
     }
 
-   @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        
-        for (int x = 0; x < map.getWidth(); x++) {
-            for (int y = 0; y < map.getHeight(); y++) {
-                if (map.isObstacle(x, y)) {
-                    g.setColor(Color.BLACK); 
-                } else {
-                    
-                    int dist = map.getDistance(x, y);
-                    
-                    if (dist == Integer.MAX_VALUE) {
-                        g.setColor(Color.DARK_GRAY);
-                    } else {
-                        
-                        int colorValue = 255 - (dist * 2 % 255); 
-                        g.setColor(new Color(colorValue, colorValue, 255)); 
-                    }
-                }
+    @Override
+protected void paintComponent(Graphics g) {
+    super.paintComponent(g); // Utilisation du patron Template Method
+    
+    // 1. DESSIN DES OBSTACLES (Murs)
+    g.setColor(Color.BLACK);
+    for (int x = 0; x < map.getWidth(); x++) {
+        for (int y = 0; y < map.getHeight(); y++) {
+            if (map.isObstacle(x, y)) {
                 g.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
             }
         }
+    }
 
+    // 2. DESSIN DES CIBLES (Points d'attraction)
+    g.setColor(Color.GREEN);
+    Point pGreen = map.getTargetGreen();
+    g.fillOval(pGreen.x * pixelSize, pGreen.y * pixelSize, pixelSize * 3, pixelSize * 3);
+    
+    g.setColor(Color.BLUE);
+    Point pBlue = map.getTargetBlue();
+    g.fillOval(pBlue.x * pixelSize, pBlue.y * pixelSize, pixelSize * 3, pixelSize * 3);
+
+    // 3. DESSIN DES PARTICULES ET COMPTAGE POUR LE SCORE
+    int countGreen = 0;
+    int countBlue = 0;
+    
+    for (Particle p : map.getParticles()) {
+        g.setColor(p.getColor());
+        g.fillRect(p.getX() * pixelSize, p.getY() * pixelSize, pixelSize, pixelSize);
         
-        g.setColor(Color.RED);
-        g.fillOval(map.getTargetX() * pixelSize, map.getTargetY() * pixelSize, pixelSize, pixelSize);
-        for (Particle p : map.getParticles()) {
-            g.setColor(p.getColor());
-            g.fillRect(p.getX() * pixelSize, p.getY() * pixelSize, pixelSize, pixelSize);
+        // Logique d'identification de l'équipe pour le score
+        if (p.getColor().getGreen() > p.getColor().getBlue()) { 
+            countGreen++;
+        } else {
+            countBlue++;
         }
+    }
+    
+    // 4. AFFICHAGE DE LA BARRE DE SCORE
+    drawScoreBar(g, countGreen, countBlue);
+
+    // 5. GESTION DE LA CONDITION DE VICTOIRE
+    checkWinCondition(countGreen, countBlue);
+
+    // 6. AFFICHAGE DU MESSAGE FINAL SI LA PARTIE EST FINIE
+    if (isGameOver) {
+        drawEndMessage(g);
+    }
+}
+private void drawScoreBar(Graphics g, int greenScore, int blueScore) {
+    int total = greenScore + blueScore;
+    if (total == 0) return; 
+
+    int barHeight = 30;
+    int panelWidth = this.getWidth();
+    int panelHeight = this.getHeight();
+    
+    // Dessin du fond de la barre
+    g.setColor(Color.DARK_GRAY);
+    g.fillRect(0, panelHeight - barHeight, panelWidth, barHeight);
+    
+    // Calcul de la largeur pour l'équipe verte
+    int greenWidth = (int) ((float) greenScore / total * panelWidth);
+    
+    // Dessin de la partie verte
+    g.setColor(Color.GREEN);
+    g.fillRect(0, panelHeight - barHeight, greenWidth, barHeight);
+    
+    // Dessin de la partie bleue
+    g.setColor(Color.BLUE);
+    g.fillRect(greenWidth, panelHeight - barHeight, panelWidth - greenWidth, barHeight);
+    
+    // Affichage du texte des scores
+    g.setFont(new Font("Arial", Font.BOLD, 14));
+    String text = "JOUEUR: " + greenScore + "  VS  CPU: " + blueScore;
+    FontMetrics metrics = g.getFontMetrics();
+    int xText = (panelWidth - metrics.stringWidth(text)) / 2;
+    int yText = panelHeight - barHeight + ((barHeight - metrics.getHeight()) / 2) + metrics.getAscent();
+    
+    // Effet d'ombre pour la lisibilité
+    g.setColor(Color.BLACK);
+    g.drawString(text, xText + 1, yText + 1);
+    g.setColor(Color.WHITE);
+    g.drawString(text, xText, yText);
+}
+
+    private void checkWinCondition(int green, int blue) {
+        if (isGameOver) return; 
+        if (green + blue == 0) return; 
+        if (blue == 0) {
+            isGameOver = true; endMessage = "VICTOIRE !"; messageColor = Color.GREEN; gameTimer.stop();
+        } else if (green == 0) {
+            isGameOver = true; endMessage = "GAME OVER"; messageColor = Color.RED; gameTimer.stop();
+        }
+    }
+
+    private void drawEndMessage(Graphics g) {
+        g.setColor(new Color(0, 0, 0, 150));
+        g.fillRect(0, 0, getWidth(), getHeight());
+        g.setFont(new Font("Arial", Font.BOLD, 60));
+        FontMetrics metrics = g.getFontMetrics();
+        int x = (getWidth() - metrics.stringWidth(endMessage)) / 2;
+        int y = getHeight() / 2;
+        g.setColor(Color.BLACK);
+        g.drawString(endMessage, x + 3, y + 3);
+        g.setColor(messageColor);
+        g.drawString(endMessage, x, y);
+    }
+
+    private void drawScoreBar(Graphics g, int greenCount, int blueCount, int greenEnergy, int blueEnergy) {
+        int total = greenCount + blueCount;
+        if (total == 0) return; 
+        int barHeight = 40, panelWidth = this.getWidth(), panelHeight = this.getHeight();
+        g.setColor(Color.DARK_GRAY);
+        g.fillRect(0, panelHeight - barHeight, panelWidth, barHeight);
+        int greenWidth = (int) ((float) greenCount / total * panelWidth);
+        g.setColor(Color.GREEN);
+        g.fillRect(0, panelHeight - barHeight, greenWidth, barHeight);
+        g.setColor(Color.BLUE);
+        g.fillRect(greenWidth, panelHeight - barHeight, panelWidth - greenWidth, barHeight);
+        g.setFont(new Font("Arial", Font.BOLD, 12));
+        String text = String.format("VERT: %d (NRJ: %d) | BLEU: %d (NRJ: %d)", greenCount, greenEnergy, blueCount, blueEnergy);
+        FontMetrics m = g.getFontMetrics();
+        g.setColor(Color.WHITE);
+        g.drawString(text, (panelWidth - m.stringWidth(text)) / 2, panelHeight - 15);
     }
 }

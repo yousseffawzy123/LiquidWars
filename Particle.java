@@ -1,59 +1,76 @@
 import java.awt.Color;
 
 public class Particle {
-    private int x;
-    private int y;
+    private int x, y, energy;
     private Color color;
+    private static final int MAX_ENERGY = 6; 
 
-    public Particle(int x, int y, Color color) {
+    private Particle(int x, int y, Color color) {
         this.x = x;
         this.y = y;
         this.color = color;
+        this.energy = MAX_ENERGY;
     }
 
-    public void move(GameMap map) {
-        // La distance actuelle (si on ne bouge pas)
-        int currentDistance = map.getDistance(x, y);
-        
-        int bestX = x;
-        int bestY = y;
-        int bestDistFound = currentDistance;
+    public static Particle spawn(int x, int y, Color color) {
+        return new Particle(x, y, color);
+    }
 
-        // Les 4 directions possibles
-        int[] dx = {0, 0, 1, -1};
-        int[] dy = {1, -1, 0, 0};
+    public void move(IGameModel map) {
+        int currentDist = map.getDistance(x, y, this.color);
+        int bestDist = currentDist;
+        int targetX = x, targetY = y;
+        int[] dx = {0, 0, 1, -1}, dy = {1, -1, 0, 0};
 
-        // On regarde les voisins pour trouver le meilleur LIBRE
         for (int i = 0; i < 4; i++) {
-            int nx = x + dx[i];
-            int ny = y + dy[i];
-
-            // On utilise la nouvelle méthode isFree qui vérifie Murs + Particules
-            if (map.isFree(nx, ny)) {
-                int dist = map.getDistance(nx, ny);
-                
-                // Si cette case nous rapproche de la cible mieux que notre position actuelle
-                // ET mieux que le meilleur candidat trouvé jusqu'ici
-                if (dist < bestDistFound) {
-                    bestDistFound = dist;
-                    bestX = nx;
-                    bestY = ny;
+            int nx = x + dx[i], ny = y + dy[i];
+            if (!map.isObstacle(nx, ny)) { 
+                int d = map.getDistance(nx, ny, this.color);
+                if (d < bestDist) {
+                    bestDist = d; targetX = nx; targetY = ny;
                 }
             }
         }
 
-        // Si on a trouvé une meilleure case libre, on bouge
-        if (bestX != x || bestY != y) {
-            // Important : on met à jour la grille dans GameMap
-            map.moveParticleOnGrid(this, x, y, bestX, bestY);
-            
-            // Puis on met à jour nos coordonnées
-            this.x = bestX;
-            this.y = bestY;
+        if (targetX == x && targetY == y) return;
+        Particle neighbor = map.getParticle(targetX, targetY);
+
+        if (neighbor == null) {
+            map.moveParticleOnGrid(this, x, y, targetX, targetY);
+            this.x = targetX; this.y = targetY;
+        } else if (!isSameTeam(neighbor)) {
+            neighbor.takeDamage(2); 
+        } else if (this.energy > (MAX_ENERGY / 2) && neighbor.getEnergy() < MAX_ENERGY) {
+            this.energy--;
+            neighbor.heal(1);
         }
     }
 
+    private boolean isSameTeam(Particle other) {
+        return (this.color.getGreen() > this.color.getBlue()) == (other.color.getGreen() > other.color.getBlue());
+    }
+
+    public void takeDamage(int amount) {
+        this.energy -= amount;
+        if (this.energy <= 0) {
+            this.color = this.color.equals(Color.GREEN) ? Color.BLUE : Color.GREEN;
+            this.energy = 2; 
+        }
+    }
+
+    public void heal(int amount) { this.energy = Math.min(this.energy + amount, MAX_ENERGY); }
     public int getX() { return x; }
     public int getY() { return y; }
-    public Color getColor() { return color; }
+    public int getEnergy() { return energy; }
+    public Color getColor() {
+        if (energy < MAX_ENERGY) {
+            float ratio = (float) energy / MAX_ENERGY;
+            return new Color(
+                (int) (color.getRed() * ratio + 255 * (1 - ratio)),
+                (int) (color.getGreen() * ratio + 255 * (1 - ratio)),
+                (int) (color.getBlue() * ratio + 255 * (1 - ratio))
+            );
+        }
+        return color;
+    }
 }

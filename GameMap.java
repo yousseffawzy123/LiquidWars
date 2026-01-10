@@ -1,42 +1,28 @@
 import java.awt.Color;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Queue;
-import java.util.Random;
+import java.awt.Point;
+import java.util.*;
 
-public class GameMap {
-    private int width;
-    private int height;
+public class GameMap implements IGameModel {
+    private int width, height;
     private boolean[][] obstacles;
-    private int[][] distances;
+    private int[][] distancesGreen, distancesBlue;
+    private Point targetGreen, targetBlue;
     private Particle[][] particleGrid;
     private List<Particle> particles = new ArrayList<>();
+    private EntityFactory factory;
 
-    private int targetX;
-    private int targetY;
-
-    public GameMap(int width, int height) {
+    public GameMap(int width, int height, EntityFactory factory) {
         this.width = width;
         this.height = height;
+        this.factory = factory;
         this.obstacles = new boolean[width][height];
-        this.distances = new int[width][height];
+        this.distancesGreen = new int[width][height];
+        this.distancesBlue = new int[width][height];
         this.particleGrid = new Particle[width][height];
-
         generateRandomMap();
-
-        this.targetX = width / 2;
-        this.targetY = height / 2;
-
-        while (isObstacle(targetX, targetY)) {
-            targetX++;
-            if (targetX >= width - 1) {
-                targetX = 1;
-                targetY = (targetY + 1) % (height - 1);
-            }
-        }
-
-        updateGradient();
+        this.targetGreen = new Point(width / 4, height / 4);
+        this.targetBlue = new Point(3 * width / 4, 3 * height / 4);
+        updateAllGradients();
         spawnParticles(500);
     }
 
@@ -44,11 +30,8 @@ public class GameMap {
         Random rand = new Random();
         for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
-                if (x == 0 || x == width - 1 || y == 0 || y == height - 1) {
-                    obstacles[x][y] = true;
-                } else {
-                    obstacles[x][y] = rand.nextDouble() < 0.1;
-                }
+                if (x == 0 || x == width - 1 || y == 0 || y == height - 1) obstacles[x][y] = true;
+                else obstacles[x][y] = rand.nextDouble() < 0.1;
             }
         }
     }
@@ -56,96 +39,86 @@ public class GameMap {
     private void spawnParticles(int count) {
         Random rand = new Random();
         for (int i = 0; i < count; i++) {
+            Color c;
+            int startX, startY;
+            
+            if (i < count / 2) {
+                c = Color.GREEN;
+                startX = 5; startY = 5;
+            } else {
+                c = Color.BLUE;
+                startX = width - 20; startY = height - 20;
+            }
+
             int px, py;
+            int attempt = 0;
             do {
-                px = rand.nextInt(width);
-                py = rand.nextInt(height);
-            } while (isObstacle(px, py) || particleGrid[px][py] != null);
-
-            Particle p = new Particle(px, py, Color.GREEN);
-            particles.add(p);
-            particleGrid[px][py] = p;
-        }
-    }
-
-    public void updateParticles() {
-        for (Particle p : particles) {
-            p.move(this);
-        }
-    }
-
-    public boolean isFree(int x, int y) {
-        if (!isValid(x, y)) return false;
-        if (obstacles[x][y]) return false;
-        return particleGrid[x][y] == null;
-    }
-
-    public void moveParticleOnGrid(Particle p, int oldX, int oldY, int newX, int newY) {
-        particleGrid[oldX][oldY] = null;
-        particleGrid[newX][newY] = p;
-    }
-
-    public void updateGradient() {
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-                distances[x][y] = Integer.MAX_VALUE;
+                px = startX + rand.nextInt(15);
+                py = startY + rand.nextInt(15);
+                attempt++;
+            } while ((isObstacle(px, py) || getParticle(px, py) != null) && attempt < 100);
+            
+            if (attempt < 100) {
+                Particle p = factory.createParticle(px, py, c);
+                particles.add(p);
+                particleGrid[px][py] = p;
             }
         }
+    }
 
-        Queue<Point> queue = new LinkedList<>();
+    @Override public void updateParticles() { for (Particle p : particles) p.move(this); }
+    @Override public void updateAllGradients() {
+        computeBFS(distancesGreen, targetGreen);
+        computeBFS(distancesBlue, targetBlue);
+    }
 
-        if (!isObstacle(targetX, targetY)) {
-            distances[targetX][targetY] = 0;
-            queue.add(new Point(targetX, targetY));
+    private void computeBFS(int[][] distMap, Point target) {
+        for (int[] row : distMap) Arrays.fill(row, Integer.MAX_VALUE);
+        Queue<Point> q = new LinkedList<>();
+        if (!isObstacle(target.x, target.y)) {
+            distMap[target.x][target.y] = 0; q.add(target);
         }
-
-        int[] dx = {0, 0, 1, -1};
-        int[] dy = {1, -1, 0, 0};
-
-        while (!queue.isEmpty()) {
-            Point p = queue.poll();
-            int currentDist = distances[p.x][p.y];
-
+        int[] dx = {0, 0, 1, -1}, dy = {1, -1, 0, 0};
+        while (!q.isEmpty()) {
+            Point p = q.poll();
             for (int i = 0; i < 4; i++) {
-                int nx = p.x + dx[i];
-                int ny = p.y + dy[i];
-
-                if (isValid(nx, ny) && !obstacles[nx][ny]) {
-                    if (distances[nx][ny] > currentDist + 1) {
-                        distances[nx][ny] = currentDist + 1;
-                        queue.add(new Point(nx, ny));
+                int nx = p.x + dx[i], ny = p.y + dy[i];
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height && !obstacles[nx][ny]) {
+                    if (distMap[nx][ny] > distMap[p.x][p.y] + 1) {
+                        distMap[nx][ny] = distMap[p.x][p.y] + 1; q.add(new Point(nx, ny));
                     }
                 }
             }
         }
     }
 
-    private boolean isValid(int x, int y) {
-        return x >= 0 && x < width && y >= 0 && y < height;
+    @Override public int getDistance(int x, int y, Color c) {
+        if (x < 0 || x >= width || y < 0 || y >= height) return Integer.MAX_VALUE;
+        return (c.getGreen() > c.getBlue()) ? distancesGreen[x][y] : distancesBlue[x][y];
     }
 
-    public void moveTarget(int x, int y) {
-        if (isValid(x, y) && !obstacles[x][y]) {
-            this.targetX = x;
-            this.targetY = y;
-            updateGradient();
-        }
-    }
+    @Override public void moveTarget(int x, int y) { if (!isObstacle(x, y)) { targetGreen.x = x; targetGreen.y = y; } }
+    
+  @Override public void moveBlueAI() {
+    Random r = new Random();
+    int nextX = targetBlue.x + (r.nextInt(3) - 1);
+    int nextY = targetBlue.y + (r.nextInt(3) - 1);
 
-    public int getWidth() { return width; }
-    public int getHeight() { return height; }
-    public int getTargetX() { return targetX; }
-    public int getTargetY() { return targetY; }
-    public int getDistance(int x, int y) { return distances[x][y]; }
-    public List<Particle> getParticles() { return particles; }
-
-    public boolean isObstacle(int x, int y) {
-        if (!isValid(x, y)) return true;
-        return obstacles[x][y];
+    if (!isObstacle(nextX, nextY)) {
+        targetBlue.x = nextX;
+        targetBlue.y = nextY;
     }
+}
 
-    private static class Point {
-        int x, y;
-        Point(int x, int y) { this.x = x; this.y = y; }
+    @Override public void moveParticleOnGrid(Particle p, int ox, int oy, int nx, int ny) {
+        if (ox >= 0) particleGrid[ox][oy] = null;
+        particleGrid[nx][ny] = p;
     }
+    @Override public Particle getParticle(int x, int y) { return (x >= 0 && x < width && y >= 0 && y < height) ? particleGrid[x][y] : null; }
+    @Override public boolean isObstacle(int x, int y) { return x < 0 || x >= width || y < 0 || y >= height || obstacles[x][y]; }
+    @Override public int getWidth() { return width; }
+    @Override public int getHeight() { return height; }
+    @Override public List<Particle> getParticles() { return particles; }
+    @Override public Point getTargetGreen() { return targetGreen; }
+    @Override public Point getTargetBlue() { return targetBlue; }
 }
