@@ -8,7 +8,7 @@ public class MenuPanel extends JPanel {
 
     public MenuPanel(ActionListener onPlay, ActionListener onQuit) {
         try {
-            backgroundImage = ImageIO.read(getClass().getResource("backgound.jpg"));
+            backgroundImage = ImageIO.read(getClass().getResource("/backgound.jpg"));
         } catch (Exception e) {
             this.setBackground(Color.DARK_GRAY);
         }

@@ -67,9 +67,25 @@ public class GameMap implements IGameModel {
     }
 
     @Override public void updateParticles() { for (Particle p : particles) p.move(this); }
-    @Override public void updateAllGradients() {
-        computeBFS(distancesGreen, targetGreen);
-        computeBFS(distancesBlue, targetBlue);
+    @Override 
+    public void updateAllGradients() {
+        // Lancement des calculs en parallèle (Threads Virtuels)
+        Thread tacheVerte = Thread.ofVirtual().start(() -> {
+            computeBFS(distancesGreen, targetGreen);
+        });
+
+        Thread tacheBleue = Thread.ofVirtual().start(() -> {
+            computeBFS(distancesBlue, targetBlue);
+        });
+
+        // On attend que les deux aient fini (Join)
+        try {
+            tacheVerte.join();
+            tacheBleue.join();
+        } catch (InterruptedException e) {
+            // Gestion d'interruption basique
+            e.printStackTrace();
+        }
     }
 
     private void computeBFS(int[][] distMap, Point target) {

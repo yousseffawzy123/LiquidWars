@@ -6,10 +6,10 @@ import javax.swing.*;
 public class MapPanel extends JPanel {
     private IGameModel map;
     private int pixelSize = 4;
-    private Timer gameTimer;
     private boolean isGameOver = false;
     private String endMessage = "";
     private Color messageColor = Color.WHITE;
+    private volatile boolean jeuEnCours = true;
 
    public MapPanel(IGameModel map) {
     this.map = map;
@@ -18,23 +18,43 @@ public class MapPanel extends JPanel {
     int totalHeight = (map.getHeight() * pixelSize) + barHeight;
     
     this.setPreferredSize(new Dimension(totalWidth, totalHeight));
-
-        this.gameTimer = new Timer(16, e -> {
-            if (!isGameOver) {
-                map.moveBlueAI();
-                map.updateAllGradients();
-                map.updateParticles();
-                repaint();
-            }
-        });
-        gameTimer.start();
-        this.setPreferredSize(new Dimension(map.getWidth() * pixelSize, map.getHeight() * pixelSize));
-        this.setBackground(Color.WHITE);
+    this.setBackground(Color.WHITE);
+        lancerBoucle();
         this.addMouseMotionListener(new MouseMotionAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
                 if (!isGameOver) {
                     map.moveTarget(e.getX() / pixelSize, e.getY() / pixelSize);
+                }
+            }
+        });
+    }
+
+    private void lancerBoucle() {
+        Thread.ofVirtual().start(() -> {
+            while (jeuEnCours) {
+                long debut = System.currentTimeMillis();
+
+                if (!isGameOver) {
+                    // 1. Calculs (Sur le thread virtuel)
+                    map.moveBlueAI();
+                    map.updateAllGradients();
+                    map.updateParticles();
+
+                    // 2. Affichage (On demande au thread Swing de dessiner)
+                    SwingUtilities.invokeLater(() -> repaint());
+                }
+
+                // 3. Gestion des FPS (60 images par seconde)
+                long tempsCalcul = System.currentTimeMillis() - debut;
+                long attente = 16 - tempsCalcul; // 16ms env. pour 60fps
+
+                if (attente > 0) {
+                    try {
+                        Thread.sleep(attente);
+                    } catch (InterruptedException e) {
+                        e.printStackTrace();
+                    }
                 }
             }
         });
@@ -130,10 +150,17 @@ private void drawScoreBar(Graphics g, int greenScore, int blueScore) {
     private void checkWinCondition(int green, int blue) {
         if (isGameOver) return; 
         if (green + blue == 0) return; 
+        
         if (blue == 0) {
-            isGameOver = true; endMessage = "VICTOIRE !"; messageColor = Color.GREEN; gameTimer.stop();
+            isGameOver = true; 
+            endMessage = "VICTOIRE !"; 
+            messageColor = Color.GREEN; 
+            jeuEnCours = false;
         } else if (green == 0) {
-            isGameOver = true; endMessage = "GAME OVER"; messageColor = Color.RED; gameTimer.stop();
+            isGameOver = true; 
+            endMessage = "GAME OVER"; 
+            messageColor = Color.RED; 
+            jeuEnCours = false;
         }
     }
 
