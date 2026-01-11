@@ -17,7 +17,17 @@ public class Main {
             JPanel centeredGameWrapper = new JPanel(new GridBagLayout());
             centeredGameWrapper.setBackground(Color.DARK_GRAY);
             centeredGameWrapper.add(gamePanel);
-            MenuPanel menuPanel = new MenuPanel(e -> startGame(frame), e -> System.exit(0));
+            MenuPanel menuPanel = new MenuPanel(
+                e -> { 
+                    gamePanel.setAIMode(true);
+                    startGame(frame, gamePanel);
+                }, 
+                e -> { 
+                    gamePanel.setAIMode(false);
+                    startGame(frame, gamePanel);
+                }, 
+                e -> System.exit(0)
+            );
             container.add(menuPanel, "MENU");
             container.add(centeredGameWrapper, "GAME");
             frame.add(container);
@@ -28,8 +38,9 @@ public class Main {
         });
     }
 
-    private static void startGame(JFrame frame) {
+    private static void startGame(JFrame frame, MapPanel panel) {
         layout.show(container, "GAME");
+        panel.requestFocusInWindow();
         frame.pack(); 
         frame.setLocationRelativeTo(null); 
     }

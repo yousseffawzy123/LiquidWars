@@ -6,7 +6,7 @@ import javax.swing.*;
 public class MenuPanel extends JPanel {
     private Image backgroundImage;
 
-    public MenuPanel(ActionListener onPlay, ActionListener onQuit) {
+    public MenuPanel(ActionListener onSingle, ActionListener onMulti, ActionListener onQuit) {
         try {
             backgroundImage = ImageIO.read(getClass().getResource("/backgound.jpg"));
         } catch (Exception e) {
@@ -14,15 +14,19 @@ public class MenuPanel extends JPanel {
         }
         this.setLayout(new GridBagLayout());
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.gridx = 0; gbc.gridy = 0; gbc.insets = new Insets(15, 15, 15, 15); gbc.fill = GridBagConstraints.HORIZONTAL; 
+        gbc.gridx = 0; gbc.gridy = 0; gbc.insets = new Insets(10, 15, 10, 15); gbc.fill = GridBagConstraints.HORIZONTAL; 
         JLabel title = new JLabel("LIQUID WAR", SwingConstants.CENTER);
         title.setFont(new Font("Arial", Font.BOLD, 40));
         title.setForeground(Color.WHITE); 
         this.add(title, gbc);
         gbc.gridy++;
-        JButton playButton = createStyledButton("JOUER");
-        playButton.addActionListener(onPlay);
-        this.add(playButton, gbc);
+        JButton btnSingle = createStyledButton("1 JOUEUR (vs CPU)");
+        btnSingle.addActionListener(onSingle);
+        this.add(btnSingle, gbc);
+        gbc.gridy++;
+        JButton btnMulti = createStyledButton("2 JOUEURS (Local)");
+        btnMulti.addActionListener(onMulti);
+        this.add(btnMulti, gbc);
         gbc.gridy++;
         JButton quitButton = createStyledButton("QUITTER");
         quitButton.addActionListener(onQuit);

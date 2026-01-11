@@ -137,4 +137,13 @@ public class GameMap implements IGameModel {
     @Override public List<Particle> getParticles() { return particles; }
     @Override public Point getTargetGreen() { return targetGreen; }
     @Override public Point getTargetBlue() { return targetBlue; }
+
+    @Override 
+    public void moveBlue(int x, int y) {
+        //bouge seulement si ce nest pas un obstacle
+        if (!isObstacle(x, y)) {
+            targetBlue.x = x;
+            targetBlue.y = y;
+        }
+    }
 }

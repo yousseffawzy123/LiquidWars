@@ -16,4 +16,5 @@ public interface IGameModel {
     Particle getParticle(int x, int y);
     void moveParticleOnGrid(Particle p, int oldX, int oldY, int newX, int newY);
     int getDistance(int x, int y, Color teamColor);
+    void moveBlue(int x, int y);
 }
