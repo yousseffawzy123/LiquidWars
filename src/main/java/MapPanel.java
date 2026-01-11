@@ -13,6 +13,10 @@ public class MapPanel extends JPanel {
     private Color messageColor = Color.WHITE;
     private volatile boolean jeuEnCours = true;
     private boolean isAIMode = true; // Mode par defaut
+    private boolean upPressed = false;
+    private boolean downPressed = false;
+    private boolean leftPressed = false;
+    private boolean rightPressed = false;
 
     public MapPanel(IGameModel map) {
         this.map = map;
@@ -28,22 +32,23 @@ public class MapPanel extends JPanel {
         this.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
-                // Si on est en mode AI ou si le jeu est fini, on ignore le clavier pour le bleu
                 if (isGameOver || isAIMode) return;
-                
-                Point current = map.getTargetBlue();
-                int x = current.x;
-                int y = current.y;
-                int speed = 2; 
-
                 switch (e.getKeyCode()) {
-                    case KeyEvent.VK_UP:    y -= speed; break;
-                    case KeyEvent.VK_DOWN:  y += speed; break;
-                    case KeyEvent.VK_LEFT:  x -= speed; break;
-                    case KeyEvent.VK_RIGHT: x += speed; break;
+                    case KeyEvent.VK_UP:    upPressed = true; break;
+                    case KeyEvent.VK_DOWN:  downPressed = true; break;
+                    case KeyEvent.VK_LEFT:  leftPressed = true; break;
+                    case KeyEvent.VK_RIGHT: rightPressed = true; break;
                 }
-                
-                map.moveBlue(x, y);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent e) {
+                switch (e.getKeyCode()) {
+                    case KeyEvent.VK_UP:    upPressed = false; break;
+                    case KeyEvent.VK_DOWN:  downPressed = false; break;
+                    case KeyEvent.VK_LEFT:  leftPressed = false; break;
+                    case KeyEvent.VK_RIGHT: rightPressed = false; break;
+                }
             }
         });
         
@@ -60,17 +65,37 @@ public class MapPanel extends JPanel {
 
     public void setAIMode(boolean active) {
         this.isAIMode = active;
+        if (active) {
+            upPressed = downPressed = leftPressed = rightPressed = false;
+        }
+    }
+
+    private void updateBlueMovement() {
+        if (isAIMode || isGameOver) return;
+        Point current = map.getTargetBlue();
+        int x = current.x;
+        int y = current.y;
+        int speed = 1;
+        if (upPressed) y -= speed;
+        if (downPressed) y += speed;
+        if (leftPressed) x -= speed;
+        if (rightPressed) x += speed;
+        // On envoie la commande seulement si on a bouger
+        if (x != current.x || y != current.y) {
+            map.moveBlue(x, y);
+        }
     }
 
     private void lancerBoucle() {
         Thread.ofVirtual().start(() -> {
             while (jeuEnCours) {
                 long debut = System.currentTimeMillis();
-
                 if (!isGameOver) {
                     // 1. Calculs (Sur le thread virtuel)
                     if (isAIMode) {
                         map.moveBlueAI();
+                    } else {
+                        updateBlueMovement();
                     }
                     map.updateAllGradients();
                     map.updateParticles();
@@ -78,11 +103,9 @@ public class MapPanel extends JPanel {
                     // 2. Affichage (On demande au thread Swing de dessiner)
                     SwingUtilities.invokeLater(() -> repaint());
                 }
-
                 // 3. Gestion des FPS (60 images par seconde)
                 long tempsCalcul = System.currentTimeMillis() - debut;
                 long attente = 16 - tempsCalcul; // 16ms env. pour 60fps
-
                 if (attente > 0) {
                     try {
                         Thread.sleep(attente);
